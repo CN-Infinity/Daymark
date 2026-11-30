@@ -1,4 +1,4 @@
-# Daymark · 日迹
+# Daymark · 日笺
 
 一个安静的 Markdown 日记应用。每天一个 `.md` 文件，数据完全属于你。
 

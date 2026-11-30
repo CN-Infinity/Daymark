@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Debug 版单独命名，避免和正式版在桌面重名。 -->
+    <string name="app_name">日笺 Debug</string>
+</resources>

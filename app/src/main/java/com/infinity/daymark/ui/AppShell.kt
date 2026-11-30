@@ -155,7 +155,7 @@ private fun DrawerHeader() {
             color = MaterialTheme.colorScheme.primary
         )
         Text(
-            text = "日迹 · 每天一个 Markdown 文件",
+            text = "日笺 · 每天一个 Markdown 文件",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
