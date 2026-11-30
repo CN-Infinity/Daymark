@@ -1,8 +1,10 @@
 package com.infinity.daymark.data
 
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import java.io.IOException
 import java.nio.charset.StandardCharsets
@@ -113,9 +115,14 @@ class SafDiaryStore(private val context: Context) {
     @Synchronized
     fun delete(ref: EntryRef) {
         val dir = folder() ?: throw IOException("还没有选择日记文件夹")
-        val doc = docFor(ref) ?: return
+        val doc = docFor(ref) ?: throw IOException("找不到 ${ref.name}")
         val target = uniqueName(dir, "${ref.name}.deleted")
-        if (!doc.renameTo(target)) throw IOException("无法软删 ${ref.name}")
+        try {
+            DocumentsContract.renameDocument(context.contentResolver, doc.uri, target)
+                ?: throw IOException("无法软删 ${ref.name}")
+        } catch (e: UnsupportedOperationException) {
+            throw IOException("这个文件管理器不支持改名，无法软删", e)
+        }
         reconcile()
     }
 

@@ -16,7 +16,48 @@ data class AiDigest(
     val insight: String
 )
 
+/** AI 面板可以做两件事：生成摘要，或把正文整理成 Markdown。 */
+enum class AiAction {
+    Summary,
+    Markdown
+}
+
 object AiDigestParser {
+
+    /** 整理正文的默认提示词。占位符：{{date}} {{title}} {{mood}} {{body}} */
+    fun defaultMarkdownTemplate(): String = """
+        你是一位中文日记编辑。请把下面这篇日记整理成干净的 Markdown：
+        - 保留原意、语气和细节，不添加新内容，不删减情绪
+        - 只加结构：按语义分段，并列的内容用列表，需要的时候加小标题
+        - 不要输出代码块，不要输出任何解释
+        - 直接输出整理后的正文
+
+        日期：{{date}}
+        标题：{{title}}
+        心情：{{mood}}
+
+        正文：
+        {{body}}
+    """.trimIndent()
+
+    fun buildMarkdownPrompt(entry: DiaryEntry, dateLabel: String, template: String = ""): String {
+        val t = template.ifBlank { defaultMarkdownTemplate() }
+        return t
+            .replace("{{date}}", dateLabel)
+            .replace("{{title}}", entry.title.ifBlank { "（无）" })
+            .replace("{{mood}}", entry.mood.ifBlank { "（未选）" })
+            .replace("{{body}}", entry.body)
+    }
+
+    /** 去掉模型可能包的 ```markdown 代码块外壳，返回纯正文。 */
+    fun stripCodeFence(raw: String): String {
+        var s = raw.trim()
+        if (s.startsWith("```")) {
+            s = s.substringAfter('\n', s)
+            if (s.endsWith("```")) s = s.dropLast(3)
+        }
+        return s.trim()
+    }
 
     /** 默认提示词模板。可在设置里改，占位符：{{date}} {{title}} {{mood}} {{body}} */
     fun defaultPromptTemplate(): String = """

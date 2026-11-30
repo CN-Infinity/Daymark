@@ -17,3 +17,6 @@ _*.png
 # OS
 .DS_Store
 Thumbs.db
+
+# Signing keystore (never commit)
+keystore/

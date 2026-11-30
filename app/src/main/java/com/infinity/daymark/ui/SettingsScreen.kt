@@ -58,6 +58,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     var apiKey by remember { mutableStateOf(store.load().apiKey) }
     var model by remember { mutableStateOf(store.load().model) }
     var prompt by remember { mutableStateOf(store.load().promptTemplate) }
+    var markdownPrompt by remember { mutableStateOf(store.load().markdownTemplate) }
     var theme by remember { mutableStateOf(store.loadTheme()) }
     var providerMenu by remember { mutableStateOf(false) }
     var savedHint by remember { mutableStateOf(false) }
@@ -227,6 +228,24 @@ fun SettingsScreen(onBack: () -> Unit) {
                 Text("载入默认提示词")
             }
 
+            Text(
+                text = "整理正文模板",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedTextField(
+                value = markdownPrompt,
+                onValueChange = { markdownPrompt = it },
+                placeholder = { Text("留空使用默认模板") },
+                minLines = 6,
+                maxLines = 14,
+                modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp),
+                textStyle = MaterialTheme.typography.bodyMedium
+            )
+            TextButton(onClick = { markdownPrompt = AiDigestParser.defaultMarkdownTemplate() }) {
+                Text("载入默认整理提示词")
+            }
+
             Button(
                 onClick = {
                     store.save(
@@ -236,7 +255,8 @@ fun SettingsScreen(onBack: () -> Unit) {
                             baseUrl = baseUrl,
                             apiKey = apiKey,
                             model = model,
-                            promptTemplate = prompt
+                            promptTemplate = prompt,
+                            markdownTemplate = markdownPrompt
                         )
                     )
                     store.saveTheme(theme)

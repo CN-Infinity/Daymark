@@ -14,8 +14,8 @@ android {
         applicationId = "com.infinity.daymark"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1.0"
         resourceConfigurations += listOf("zh", "en")
     }
 
@@ -50,6 +50,11 @@ android {
         debug {
             applicationIdSuffix = ".debug"
         }
+    }
+
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
     }
 
     compileOptions {

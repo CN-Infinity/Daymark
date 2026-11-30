@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.time.LocalDate
 import java.time.OffsetDateTime
 
@@ -71,6 +72,13 @@ class DiarySession(context: Context) {
 
     suspend fun delete(state: TodayState) = withContext(Dispatchers.IO) {
         state.ref?.let { store.delete(it) }
+    }
+
+    /** 按日记内容找到对应文件并删除（用于历史列表）。 */
+    suspend fun deleteEntry(entry: DiaryEntry) = withContext(Dispatchers.IO) {
+        val ref = store.readAll().firstOrNull { it.second.id == entry.id }?.first
+            ?: throw IOException("找不到这篇日记的文件")
+        store.delete(ref)
     }
 
     /**

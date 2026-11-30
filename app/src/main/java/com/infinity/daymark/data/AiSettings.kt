@@ -43,7 +43,8 @@ data class AiSettings(
     val baseUrl: String = "",
     val apiKey: String = "",
     val model: String = "",
-    val promptTemplate: String = ""
+    val promptTemplate: String = "",
+    val markdownTemplate: String = ""
 ) {
     val effectiveBaseUrl: String
         get() = baseUrl.ifBlank { provider.defaultBaseUrl }.trimEnd('/')
@@ -65,7 +66,8 @@ class SettingsStore(context: Context) {
         baseUrl = prefs.getString("baseUrl", "").orEmpty(),
         apiKey = prefs.getString("apiKey", "").orEmpty(),
         model = prefs.getString("model", "").orEmpty(),
-        promptTemplate = prefs.getString("promptTemplate", "").orEmpty()
+        promptTemplate = prefs.getString("promptTemplate", "").orEmpty(),
+        markdownTemplate = prefs.getString("markdownTemplate", "").orEmpty()
     )
 
     fun loadTheme(): ThemeMode = runCatching {
@@ -93,6 +95,7 @@ class SettingsStore(context: Context) {
             .putString("apiKey", settings.apiKey)
             .putString("model", settings.model)
             .putString("promptTemplate", settings.promptTemplate)
+            .putString("markdownTemplate", settings.markdownTemplate)
             .apply()
     }
 }

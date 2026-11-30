@@ -27,7 +27,9 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -51,6 +53,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.infinity.daymark.data.AiAction
 import com.infinity.daymark.data.AiClient
 import com.infinity.daymark.data.AiDigestParser
 import com.infinity.daymark.data.AiMode
@@ -359,6 +362,25 @@ fun TodayRoute() {
                         }
                         .onFailure { aiError = it.message ?: "解析失败" }
                 }
+            },
+            onApplyMarkdown = { raw ->
+                val cleaned = AiDigestParser.stripCodeFence(raw)
+                if (cleaned.isBlank()) {
+                    aiError = "回复为空"
+                } else {
+                    scope.launch {
+                        runCatching { session.save(current, cleaned) }
+                            .onSuccess { saved ->
+                                state = saved
+                                body = cleaned
+                                savedBody = cleaned
+                                status = "已写入正文"
+                                aiError = null
+                                showAi = false
+                            }
+                            .onFailure { aiError = it.message ?: "写入失败" }
+                    }
+                }
             }
         )
     }
@@ -410,20 +432,28 @@ private fun AiSheet(
     settings: AiSettings,
     error: String?,
     onDismiss: () -> Unit,
-    onApply: (String) -> Unit
+    onApply: (String) -> Unit,
+    onApplyMarkdown: (String) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
         as android.content.ClipboardManager
+    var action by remember { mutableStateOf(AiAction.Summary) }
     val prompt = remember(
         entry.body,
         entry.title,
         entry.mood,
         entry.createdDate,
-        settings.promptTemplate
+        settings.promptTemplate,
+        settings.markdownTemplate,
+        action
     ) {
-        AiDigestParser.buildPrompt(entry, entry.createdDate, settings.promptTemplate)
+        if (action == AiAction.Summary) {
+            AiDigestParser.buildPrompt(entry, entry.createdDate, settings.promptTemplate)
+        } else {
+            AiDigestParser.buildMarkdownPrompt(entry, entry.createdDate, settings.markdownTemplate)
+        }
     }
     var reply by remember { mutableStateOf("") }
     var copied by remember { mutableStateOf(false) }
@@ -443,10 +473,22 @@ private fun AiSheet(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "AI 摘要",
+                    text = "AI 工具",
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface
                 )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = action == AiAction.Summary,
+                        onClick = { action = AiAction.Summary; reply = "" },
+                        label = { Text("摘要") }
+                    )
+                    FilterChip(
+                        selected = action == AiAction.Markdown,
+                        onClick = { action = AiAction.Markdown; reply = "" },
+                        label = { Text("整理正文") }
+                    )
+                }
                 Text(
                     text = if (settings.mode == AiMode.Api) {
                         "方式：API 自动 · ${settings.provider.label} / ${settings.effectiveModel}"
@@ -480,7 +522,13 @@ private fun AiSheet(
                         enabled = !generating && settings.apiKey.isNotBlank(),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(if (generating) "生成中…" else "生成摘要")
+                        Text(
+                            when {
+                                generating -> "生成中…"
+                                action == AiAction.Summary -> "生成摘要"
+                                else -> "整理正文"
+                            }
+                        )
                     }
                     if (settings.apiKey.isBlank()) {
                         Text(
@@ -527,11 +575,13 @@ private fun AiSheet(
                     )
                 }
                 Button(
-                    onClick = { onApply(reply) },
+                    onClick = {
+                        if (action == AiAction.Summary) onApply(reply) else onApplyMarkdown(reply)
+                    },
                     enabled = reply.isNotBlank(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("解析并写入")
+                    Text(if (action == AiAction.Summary) "解析并写入" else "写入正文")
                 }
                 TextButton(
                     onClick = onDismiss,
@@ -554,8 +604,12 @@ private fun HistorySheet(
     var entries by remember { mutableStateOf<List<DiaryEntry>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var query by remember { mutableStateOf("") }
+    var deleting by remember { mutableStateOf<DiaryEntry?>(null) }
+    var deleteError by remember { mutableStateOf<String?>(null) }
+    var refreshKey by remember { mutableStateOf(0) }
+    val scope = rememberCoroutineScope()
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(refreshKey) {
         entries = runCatching { session.listAll() }.getOrDefault(emptyList())
         loading = false
     }
@@ -614,32 +668,40 @@ private fun HistorySheet(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         items(filtered) { entry ->
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        runCatching { onPick(LocalDate.parse(entry.createdDate)) }
-                                    }
-                                    .padding(vertical = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = entry.createdDate,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                                )
-                                if (entry.title.isNotBlank()) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable {
+                                            runCatching { onPick(LocalDate.parse(entry.createdDate)) }
+                                        }
+                                        .padding(vertical = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
                                     Text(
-                                        text = entry.title,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        text = entry.createdDate,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                                    )
+                                    if (entry.title.isNotBlank()) {
+                                        Text(
+                                            text = entry.title,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                    Text(
+                                        text = entry.body.take(80).replace("\n", " ").ifBlank { "（空白）" },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                Text(
-                                    text = entry.body.take(80).replace("\n", " ").ifBlank { "（空白）" },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                TextButton(onClick = { deleting = entry }) {
+                                    Text("删除")
+                                }
                             }
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
@@ -651,8 +713,43 @@ private fun HistorySheet(
                 ) {
                     Text("关闭")
                 }
+                deleteError?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
             }
         }
+    }
+
+    deleting?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("删除这篇日记？") },
+            text = { Text("${target.createdDate} 的文件会被删除，无法恢复。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        deleting = null
+                        deleteError = null
+                        scope.launch {
+                            runCatching { session.deleteEntry(target) }
+                                .onFailure { deleteError = "${it.javaClass.simpleName}: ${it.message}" }
+                            refreshKey++
+                        }
+                    }
+                ) {
+                    Text("删除")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleting = null }) {
+                    Text("取消")
+                }
+            }
+        )
     }
 }
 
