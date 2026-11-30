@@ -1,0 +1,19 @@
+# Gradle
+.gradle/
+build/
+app/build/
+
+# Android Studio / IDE
+.idea/
+*.iml
+.kotlin/
+
+# Local SDK path
+local.properties
+
+# Screenshots captured during development
+_*.png
+
+# OS
+.DS_Store
+Thumbs.db
