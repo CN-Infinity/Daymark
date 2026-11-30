@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -76,7 +77,10 @@ import java.util.Locale
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TodayRoute() {
+fun TodayScreen(
+    contentPadding: PaddingValues,
+    viewingDate: LocalDate
+) {
     val context = LocalContext.current
     val session = remember { DiarySession(context) }
     val scope = rememberCoroutineScope()
@@ -90,9 +94,6 @@ fun TodayRoute() {
     var error by remember { mutableStateOf<String?>(null) }
     var showAi by remember { mutableStateOf(false) }
     var aiError by remember { mutableStateOf<String?>(null) }
-    var viewingDate by remember { mutableStateOf(LocalDate.now()) }
-    var showHistory by remember { mutableStateOf(false) }
-    var showSettings by remember { mutableStateOf(false) }
     var aiSettings by remember { mutableStateOf(AiSettings()) }
     var editingTitle by remember { mutableStateOf(false) }
     var editingMood by remember { mutableStateOf(false) }
@@ -123,7 +124,7 @@ fun TodayRoute() {
             .onFailure { error = it.message ?: "选文件夹失败" }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(viewingDate) {
         if (session.hasFolder()) load(viewingDate)
     }
 
@@ -159,11 +160,6 @@ fun TodayRoute() {
         }
         lifecycleOwner?.lifecycle?.addObserver(observer)
         onDispose { lifecycleOwner?.lifecycle?.removeObserver(observer) }
-    }
-
-    if (showSettings) {
-        SettingsScreen(onBack = { showSettings = false })
-        return
     }
 
     if (!hasFolder) {
@@ -216,7 +212,7 @@ fun TodayRoute() {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing),
+            .padding(contentPadding),
         contentAlignment = Alignment.TopCenter
     ) {
         Column(
@@ -224,29 +220,9 @@ fun TodayRoute() {
                 .fillMaxWidth()
                 .widthIn(max = 640.dp)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 28.dp, vertical = 40.dp),
+                .padding(horizontal = 24.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = { showHistory = true }) {
-                        Text("翻看")
-                    }
-                    TextButton(onClick = { showSettings = true }) {
-                        Text("设置")
-                    }
-                }
-            }
-
             state?.entry?.let { entry ->
                 Text(
                     text = entry.title.ifBlank { "加个标题" },
@@ -308,7 +284,7 @@ fun TodayRoute() {
                         aiSettings = SettingsStore(context).load()
                         showAi = true
                     }) {
-                        Text("AI 摘要")
+                        Text("AI 工具")
                     }
                 }
                 Text(
@@ -381,17 +357,6 @@ fun TodayRoute() {
                             .onFailure { aiError = it.message ?: "写入失败" }
                     }
                 }
-            }
-        )
-    }
-
-    if (showHistory) {
-        HistorySheet(
-            onDismiss = { showHistory = false },
-            onPick = { date ->
-                showHistory = false
-                viewingDate = date
-                scope.launch { load(date) }
             }
         )
     }
@@ -591,165 +556,6 @@ private fun AiSheet(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun HistorySheet(
-    onDismiss: () -> Unit,
-    onPick: (LocalDate) -> Unit
-) {
-    val context = LocalContext.current
-    val session = remember { DiarySession(context) }
-    var entries by remember { mutableStateOf<List<DiaryEntry>>(emptyList()) }
-    var loading by remember { mutableStateOf(true) }
-    var query by remember { mutableStateOf("") }
-    var deleting by remember { mutableStateOf<DiaryEntry?>(null) }
-    var deleteError by remember { mutableStateOf<String?>(null) }
-    var refreshKey by remember { mutableStateOf(0) }
-    val scope = rememberCoroutineScope()
-
-    LaunchedEffect(refreshKey) {
-        entries = runCatching { session.listAll() }.getOrDefault(emptyList())
-        loading = false
-    }
-
-    val filtered = remember(entries, query) {
-        if (query.isBlank()) entries else entries.filter { entry ->
-            entry.title.contains(query, ignoreCase = true) ||
-                entry.body.contains(query, ignoreCase = true) ||
-                entry.aiSummary.contains(query, ignoreCase = true)
-        }
-    }
-
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            tonalElevation = 6.dp
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 560.dp)
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = "翻看",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                TextButton(onClick = { onPick(LocalDate.now()) }) {
-                    Text("回到今天")
-                }
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text("搜索标题、正文、摘要") },
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (loading) {
-                    Text(
-                        text = "正在读取…",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else if (filtered.isEmpty()) {
-                    Text(
-                        text = if (query.isBlank()) "还没有写过。" else "没有匹配的日记。",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        items(filtered) { entry ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clickable {
-                                            runCatching { onPick(LocalDate.parse(entry.createdDate)) }
-                                        }
-                                        .padding(vertical = 12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(
-                                        text = entry.createdDate,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                                    )
-                                    if (entry.title.isNotBlank()) {
-                                        Text(
-                                            text = entry.title,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
-                                    Text(
-                                        text = entry.body.take(80).replace("\n", " ").ifBlank { "（空白）" },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                TextButton(onClick = { deleting = entry }) {
-                                    Text("删除")
-                                }
-                            }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        }
-                    }
-                }
-                TextButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.align(Alignment.End)
-                ) {
-                    Text("关闭")
-                }
-                deleteError?.let {
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
-            }
-        }
-    }
-
-    deleting?.let { target ->
-        AlertDialog(
-            onDismissRequest = { deleting = null },
-            title = { Text("删除这篇日记？") },
-            text = { Text("${target.createdDate} 的文件会被删除，无法恢复。") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        deleting = null
-                        deleteError = null
-                        scope.launch {
-                            runCatching { session.deleteEntry(target) }
-                                .onFailure { deleteError = "${it.javaClass.simpleName}: ${it.message}" }
-                            refreshKey++
-                        }
-                    }
-                ) {
-                    Text("删除")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleting = null }) {
-                    Text("取消")
-                }
-            }
-        )
     }
 }
 

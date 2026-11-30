@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.infinity.daymark.data.SettingsStore
 import com.infinity.daymark.data.ThemeMode
+import com.infinity.daymark.ui.AppShell
 import com.infinity.daymark.ui.DaymarkTheme
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -73,7 +74,7 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    TodayRoute()
+                    AppShell()
                 }
             }
         }
